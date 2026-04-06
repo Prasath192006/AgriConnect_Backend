@@ -3,6 +3,9 @@ target/
 .mvn/wrapper/maven-wrapper.jar
 !**/src/main/**/target/
 !**/src/test/**/target/
+build.log
+compile_log.txt
+log.txt
 
 ### STS ###
 .apt_generated

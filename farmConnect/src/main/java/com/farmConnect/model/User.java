@@ -22,12 +22,16 @@ public class User {
     @Column(name = "display_name", length = 255)
     private String displayName;
 
-    // --- THIS IS THE FIX ---
-    // The type is now 'Role' (our new enum) instead of 'String'.
     @Enumerated(EnumType.STRING)
     @Column(name = "role", nullable = false, length = 20)
     private Role role;
-    // --- END OF FIX ---
+
+
+    @Column(name = "phone", length = 20)
+    private String phone;
+
+    @Column(name = "profile_image_id")
+    private Long profileImageId;
 
     @Column(name = "created_at", nullable = false, updatable = false, insertable = false, columnDefinition = "TIMESTAMP DEFAULT CURRENT_TIMESTAMP")
     private Timestamp createdAt;
@@ -65,6 +69,22 @@ public class User {
 
     public void setRole(Role role) {
         this.role = role;
+    }
+
+    public String getPhone() {
+        return phone;
+    }
+
+    public void setPhone(String phone) {
+        this.phone = phone;
+    }
+
+    public Long getProfileImageId() {
+        return profileImageId;
+    }
+
+    public void setProfileImageId(Long profileImageId) {
+        this.profileImageId = profileImageId;
     }
 
     public Timestamp getCreatedAt() {

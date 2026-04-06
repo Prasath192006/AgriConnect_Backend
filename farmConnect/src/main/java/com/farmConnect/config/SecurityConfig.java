@@ -24,6 +24,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // Public endpoints
                         .requestMatchers("/api/public/**").permitAll()
+                        .requestMatchers("/api/images/**").permitAll()
 
                         // This endpoint is for new users, so they must be authenticated by Firebase
                         // but might not have a role in our DB yet.

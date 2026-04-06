@@ -2,12 +2,9 @@ package com.farmConnect.security;
 
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseToken;
-// --- REMOVED ---
-// import com.farmConnect.repository.UserRepository;
-// import com.farmConnect.model.User;
-// import org.springframework.beans.factory.annotation.Autowired;
-// import java.util.Optional;
-// --- END ---
+import com.farmConnect.repository.UserRepository;
+import com.farmConnect.model.User;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.GrantedAuthority;
@@ -24,13 +21,13 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 @Component
 public class JwtFilter extends OncePerRequestFilter {
 
-    // --- REMOVED DATABASE DEPENDENCY ---
-    // @Autowired
-    // private UserRepository userRepository;
+    @Autowired
+    private UserRepository userRepository;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
@@ -52,20 +49,20 @@ public class JwtFilter extends OncePerRequestFilter {
         if (decodedToken != null && SecurityContextHolder.getContext().getAuthentication() == null) {
             String uid = decodedToken.getUid();
 
-            // --- CRITICAL FIX: READ ROLE FROM TOKEN, NOT DATABASE ---
-            // 1. Get the "role" claim we set during registration
-            String role = (String) decodedToken.getClaims().get("role");
+            // FIXED: Read role from database instead of token claims
             List<GrantedAuthority> authorities = new ArrayList<>();
 
-            // 2. Add the role to Spring Security's authorities
-            if (role != null) {
-                authorities.add(new SimpleGrantedAuthority(role));
+            // Look up user in database
+            Optional<User> userOpt = userRepository.findById(uid);
+            if (userOpt.isPresent()) {
+                User user = userOpt.get();
+                // Add role as authority
+                authorities.add(new SimpleGrantedAuthority(user.getRole().name()));
             }
-            // --- END OF FIX ---
 
-            // 3. Create the auth token (UID is the principal, no DB query needed)
+            // Create the auth token (UID is the principal)
             UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
-                    uid, null, authorities); // Pass the authorities (roles)
+                    uid, null, authorities);
 
             SecurityContextHolder.getContext().setAuthentication(authToken);
         }

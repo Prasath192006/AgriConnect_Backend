@@ -1,69 +1,115 @@
 package com.farmConnect.controller;
 
-import com.farmConnect.model.Role;
+import com.farmConnect.model.Address;
 import com.farmConnect.model.User;
+import com.farmConnect.repository.AddressRepository;
 import com.farmConnect.repository.UserRepository;
-// --- NEW IMPORTS ---
-import com.google.firebase.auth.FirebaseAuth;
-import com.google.firebase.auth.FirebaseAuthException;
+import com.farmConnect.service.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
-import java.security.Principal;
-import java.util.Map; // <-- NEW IMPORT
-
-// DTO for registration
-// Using a record for a simple, immutable data object
-record RegistrationRequest(String email, Role role, String displayName) {}
+import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/users")
 public class UserController {
 
     @Autowired
+    private UserService userService;
+
+    @Autowired
     private UserRepository userRepository;
 
-    // --- NEW: Inject FirebaseAuth ---
     @Autowired
-    private FirebaseAuth firebaseAuth;
+    private AddressRepository addressRepository;
 
-    @PostMapping("/register")
-    public ResponseEntity<?> registerUser(@RequestBody RegistrationRequest request, Principal principal) {
-        String uid = principal.getName();
-        System.out.println("Registering user with UID: " + uid);
-
-        // 1. Create and save the user in MySQL
-        User newUser = new User();
-        newUser.setFirebaseUid(uid);
-        newUser.setEmail(request.email());
-        newUser.setRole(request.role()); // Use the Role enum
-        newUser.setDisplayName(request.displayName());
-        User savedUser = userRepository.save(newUser);
-
-        // --- NEW: SET CUSTOM CLAIM IN FIREBASE ---
-        try {
-            // 2. Set the "role" claim to be part of the user's token
-            Map<String, Object> claims = Map.of("role", request.role().name());
-            firebaseAuth.setCustomUserClaims(uid, claims);
-            System.out.println("Successfully set custom claim for UID: " + uid);
-        } catch (FirebaseAuthException e) {
-            // This is a critical error, you may want to handle it more robustly
-            // (e.g., delete the user from MySQL to allow a retry)
-            System.err.println("Error setting custom claims: " + e.getMessage());
-            return ResponseEntity.status(500).body("Error setting user role.");
+    @PutMapping("/{id}")
+    public ResponseEntity<User> updateProfile(@PathVariable String id, @RequestBody Map<String, Object> payload,
+            Authentication authentication) {
+        if (!authentication.getName().equals(id)) {
+            return ResponseEntity.status(403).build();
         }
-        // --- END OF NEW LOGIC ---
 
-        return ResponseEntity.ok(savedUser);
+        Long profileImageId = null;
+        if (payload.get("profileImageId") != null) {
+            Object imgIdObj = payload.get("profileImageId");
+            if (imgIdObj instanceof Number) {
+                profileImageId = ((Number) imgIdObj).longValue();
+            } else if (imgIdObj instanceof String) {
+                try {
+                    profileImageId = Long.parseLong((String) imgIdObj);
+                } catch (NumberFormatException e) {
+                    // Ignore or handle
+                }
+            }
+        }
+
+        return ResponseEntity.ok(userService.updateProfile(id,
+                (String) payload.get("displayName"),
+                (String) payload.get("phone"),
+                profileImageId));
+    }
+
+    @PostMapping("/{id}/addresses")
+    public ResponseEntity<Address> addAddress(@PathVariable String id,
+            @RequestBody com.farmConnect.dto.AddressDTO addressDTO,
+            Authentication authentication) {
+        if (!authentication.getName().equals(id)) {
+            return ResponseEntity.status(403).build();
+        }
+        return ResponseEntity.ok(userService.addAddress(id, addressDTO));
+    }
+
+    @GetMapping("/{id}/addresses")
+    public ResponseEntity<List<com.farmConnect.dto.AddressDTO>> getAddresses(@PathVariable String id,
+            Authentication authentication) {
+        if (!authentication.getName().equals(id)) {
+            return ResponseEntity.status(403).build();
+        }
+        List<Address> addresses = addressRepository.findByUser_FirebaseUid(id);
+
+        List<com.farmConnect.dto.AddressDTO> dtos = addresses.stream().map(address -> {
+            com.farmConnect.dto.AddressDTO dto = new com.farmConnect.dto.AddressDTO();
+            dto.setId(address.getId());
+            dto.setAddressLine(address.getAddressLine());
+            dto.setCity(address.getCity());
+            dto.setPincode(address.getPincode());
+            dto.setIsDefault(address.getIsDefault());
+            if (address.getLocation() != null) {
+                dto.setLatitude(address.getLocation().getY());
+                dto.setLongitude(address.getLocation().getX());
+            }
+            return dto;
+        }).collect(java.util.stream.Collectors.toList());
+
+        return ResponseEntity.ok(dtos);
+    }
+
+    @DeleteMapping("/{id}/addresses/{addressId}")
+    public ResponseEntity<Void> deleteAddress(@PathVariable String id, @PathVariable Long addressId,
+            Authentication authentication) {
+        if (!authentication.getName().equals(id)) {
+            return ResponseEntity.status(403).build();
+        }
+        userService.deleteAddress(id, addressId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping("/{id}/addresses/{addressId}/default")
+    public ResponseEntity<Void> setDefaultAddress(@PathVariable String id, @PathVariable Long addressId,
+            Authentication authentication) {
+        if (!authentication.getName().equals(id)) {
+            return ResponseEntity.status(403).build();
+        }
+        userService.setDefaultAddress(id, addressId);
+        return ResponseEntity.ok().build();
     }
 
     @GetMapping("/me")
-    public ResponseEntity<?> getCurrentUser(Principal principal) {
-        String uid = principal.getName();
-        User user = userRepository.findById(uid)
-                .orElseThrow(() -> new RuntimeException("User profile not found in MySQL"));
-
-        return ResponseEntity.ok(user);
+    public ResponseEntity<User> getCurrentUser(Authentication authentication) {
+        return ResponseEntity.ok(userRepository.findById(authentication.getName()).orElseThrow());
     }
 }
